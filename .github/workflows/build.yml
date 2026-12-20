@@ -1,0 +1,154 @@
+name: Build & Package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+env:
+  QT_VERSION: '6.8.3'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: 'qtsql qtnetworkauth'
+          cache: true
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p package/CarDealership
+          cp build/Release/appCar_Dealership_Management.exe package/CarDealership/
+          cd package/CarDealership
+          windeployqt --release --qmldir ../../ appCar_Dealership_Management.exe
+          cp ../../Assets/app-icon.png .
+
+      - name: Create zip
+        shell: bash
+        run: cd package && 7z a ../CarDealership-Windows.zip CarDealership/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarDealership-Windows
+          path: CarDealership-Windows.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: 'qtsql qtnetworkauth'
+          cache: true
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package
+        run: |
+          cd build
+          macdeployqt appCar_Dealership_Management.app -qmldir=../ -dmg
+          mv appCar_Dealership_Management.dmg ../CarDealership-macOS.dmg
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarDealership-macOS
+          path: CarDealership-macOS.dmg
+
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libvulkan-dev \
+            libfuse2 libxcb-cursor0
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: 'qtsql qtnetworkauth'
+          cache: true
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Install linuxdeployqt
+        run: |
+          wget -q https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-x86_64.AppImage -O linuxdeployqt
+          chmod +x linuxdeployqt
+
+      - name: Create AppDir
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp build/appCar_Dealership_Management AppDir/usr/bin/
+          cp Assets/app-icon.png AppDir/usr/share/icons/hicolor/256x256/apps/cardealership.png
+          cp Assets/app-icon.png AppDir/cardealership.png
+          cat > AppDir/usr/share/applications/cardealership.desktop << 'DESKTOP'
+          [Desktop Entry]
+          Name=Car Dealership Management
+          Exec=appCar_Dealership_Management
+          Icon=cardealership
+          Type=Application
+          Categories=Office;
+          DESKTOP
+          cp AppDir/usr/share/applications/cardealership.desktop AppDir/
+
+      - name: Create AppImage
+        run: |
+          export QML_SOURCES_PATHS=$(pwd)
+          ./linuxdeployqt AppDir/usr/share/applications/cardealership.desktop -appimage -qmldir=. -extra-plugins=sqldrivers
+          mv Car_Dealership_Management*.AppImage CarDealership-Linux.AppImage || mv *.AppImage CarDealership-Linux.AppImage
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarDealership-Linux
+          path: CarDealership-Linux.AppImage
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            CarDealership-Windows/CarDealership-Windows.zip
+            CarDealership-macOS/CarDealership-macOS.dmg
+            CarDealership-Linux/CarDealership-Linux.AppImage
+          generate_release_notes: true
