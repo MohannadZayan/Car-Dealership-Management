@@ -19,7 +19,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          modules: 'qtsql qtnetworkauth'
+          modules: 'qttools'
           cache: true
 
       - name: Configure
@@ -56,7 +56,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          modules: 'qtsql qtnetworkauth'
+          modules: 'qttools'
           cache: true
 
       - name: Configure
@@ -92,7 +92,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
-          modules: 'qtsql qtnetworkauth'
+          modules: 'qttools'
           cache: true
 
       - name: Configure
